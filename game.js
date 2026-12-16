@@ -9,6 +9,8 @@ const { width, height } = canvas;
 const STEP = 1 / 60;
 const GROUND = 176;
 const RUN_SPEED = 114;
+const RUN_FRAMES = 8;
+const RUN_FRAME_DISTANCE = 6;
 const ZOMBIE_SPEED = 38;
 const SHOT_SPEED = 420;
 const ZOMBIE_HALF_WIDTH = 9;
@@ -19,9 +21,9 @@ const FIREBALL_RADIUS = 3;
 const FIRE_SIZE = 48;
 const EXPLOSION_FRAMES = 5;
 const TICKS_PER_FRAME = 5;
-const Frame = { idle: 0, run: 1, jump: 3, shoot: 4, shamble: 5, arrow: 7 };
+const Frame = { idle: 0, jump: 3, shoot: 4, shamble: 5, arrow: 7 };
 
-const player = { hero: 'archer', x: 82, y: GROUND, vy: 0, facing: 1, stride: 0, release: 0 };
+const player = { hero: 'archer', x: 82, y: GROUND, vy: 0, facing: 1, runDistance: null, release: 0 };
 const zombie = { x: 0, stride: 0 };
 const impact = { x: 0, frame: Frame.shamble, remaining: 0 };
 const shots = [];
@@ -90,8 +92,8 @@ function shambleFrame() {
 function update() {
   const move = Number(pressed.has('ArrowRight')) - Number(pressed.has('ArrowLeft'));
   if (move) player.facing = move;
+  const previousX = player.x;
   player.x = Math.max(19, player.x + move * RUN_SPEED * STEP);
-  player.stride = move ? (player.stride + STEP) % 1 : 0;
 
   if (wantsJump && player.y === GROUND) player.vy = -215;
   wantsJump = false;
@@ -100,6 +102,11 @@ function update() {
     player.y = Math.min(GROUND, player.y + player.vy * STEP);
     if (player.y === GROUND) player.vy = 0;
   }
+
+  const distance = Math.abs(player.x - previousX);
+  player.runDistance = distance && player.y === GROUND
+    ? ((player.runDistance ?? 0) + distance) % (RUN_FRAMES * RUN_FRAME_DISTANCE)
+    : null;
 
   camera = Math.max(0, player.x - 132);
   player.release = Math.max(0, player.release - STEP);
@@ -166,9 +173,9 @@ function drawStrip(atlas, row, stripHeight, y, speed) {
   }
 }
 
-function drawSprite(atlas, frame, x, feet, facing = 1) {
+function drawSprite(atlas, frame, x, feet, facing = 1, row = 0) {
   context.setTransform(facing, 0, 0, 1, Math.round(x - camera), Math.round(feet));
-  context.drawImage(atlas, frame * FRAME_WIDTH, 0, FRAME_WIDTH, FRAME_HEIGHT,
+  context.drawImage(atlas, frame * FRAME_WIDTH, row * FRAME_HEIGHT, FRAME_WIDTH, FRAME_HEIGHT,
     -FRAME_WIDTH / 2, -FRAME_HEIGHT, FRAME_WIDTH, FRAME_HEIGHT);
   context.setTransform(1, 0, 0, 1, 0, 0);
 }
@@ -181,7 +188,7 @@ function drawFire(fire, frame, x, y, facing = 1) {
   context.resetTransform();
 }
 
-function draw(forest, sprites, mage, fire) {
+function draw(forest, sprites, mage, fire, running) {
   drawStrip(forest, 0, GROUND, 0, .22);
   drawStrip(forest, GROUND, GROUND, 0, .46);
   drawStrip(forest, GROUND * 2, GROUND, 0, .72);
@@ -194,11 +201,14 @@ function draw(forest, sprites, mage, fire) {
     context.globalAlpha = 1;
   }
   drawSprite(sprites, shambleFrame(), zombie.x, GROUND);
-  const playerFrame = player.release > 0 ? Frame.shoot
-    : player.y < GROUND ? Frame.jump
-    : player.stride ? Frame.run + (Math.floor(player.stride * 8) % 2)
-    : Frame.idle;
-  drawSprite(player.hero === 'mage' ? mage : sprites, playerFrame, player.x, player.y, player.facing);
+  const isMage = player.hero === 'mage';
+  if (player.runDistance !== null && !player.release) {
+    const frame = Math.floor(player.runDistance / RUN_FRAME_DISTANCE);
+    drawSprite(running, frame, player.x, player.y, player.facing, isMage ? 1 : 0);
+  } else {
+    const frame = player.release > 0 ? Frame.shoot : player.y < GROUND ? Frame.jump : Frame.idle;
+    drawSprite(isMage ? mage : sprites, frame, player.x, player.y, player.facing);
+  }
   for (const shot of shots) {
     if (shot.hero === 'mage') {
       drawFire(fire, 0, shot.x, shot.y, shot.facing);
@@ -221,11 +231,12 @@ async function loadImage(path) {
 
 async function start() {
   if (!context) throw new Error('Canvas 2D is unavailable.');
-  const [forest, sprites, mage, fire] = await Promise.all([
+  const [forest, sprites, mage, fire, running] = await Promise.all([
     loadImage('assets/forest.webp'),
     loadImage('assets/sprites.png'),
     loadImage('assets/mage.png'),
     loadImage('assets/fire.png'),
+    loadImage('assets/running.png'),
   ]);
   context.imageSmoothingEnabled = false;
   spawnZombie();
@@ -239,7 +250,7 @@ async function start() {
       update();
       accumulator -= STEP;
     }
-    draw(forest, sprites, mage, fire);
+    draw(forest, sprites, mage, fire, running);
     requestAnimationFrame(frame);
   }
 
