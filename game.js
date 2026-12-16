@@ -10,17 +10,22 @@ const STEP = 1 / 60;
 const GROUND = 176;
 const RUN_SPEED = 114;
 const ZOMBIE_SPEED = 38;
-const ARROW_SPEED = 420;
+const SHOT_SPEED = 420;
 const ZOMBIE_HALF_WIDTH = 9;
 const FRAME_WIDTH = 44;
 const FRAME_HEIGHT = 38;
 const ARROW_HALF_LENGTH = 8;
+const FIREBALL_RADIUS = 3;
+const FIRE_SIZE = 48;
+const EXPLOSION_FRAMES = 5;
+const TICKS_PER_FRAME = 5;
 const Frame = { idle: 0, run: 1, jump: 3, shoot: 4, shamble: 5, arrow: 7 };
 
-const player = { x: 82, y: GROUND, vy: 0, facing: 1, stride: 0, release: 0 };
+const player = { hero: 'archer', x: 82, y: GROUND, vy: 0, facing: 1, stride: 0, release: 0 };
 const zombie = { x: 0, stride: 0 };
 const impact = { x: 0, frame: Frame.shamble, remaining: 0 };
-const arrows = [];
+const shots = [];
+const explosions = [];
 const pressed = new Set();
 const controls = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'Space']);
 
@@ -31,9 +36,29 @@ let wantsShot = false;
 let lastFrame;
 let accumulator = 0;
 
-function bindKeyboard() {
+const heroButtons = document.querySelectorAll('[data-hero]');
+const action = document.querySelector('#action');
+
+function selectHero(hero) {
+  player.hero = hero;
+  player.release = 0;
+  action.textContent = hero === 'mage' ? 'Cast' : 'Shoot';
+  for (const button of heroButtons) {
+    button.setAttribute('aria-pressed', String(button.dataset.hero === hero));
+  }
+}
+
+function bindControls() {
+  for (const button of heroButtons) {
+    button.addEventListener('click', () => selectHero(button.dataset.hero));
+  }
   window.addEventListener('keydown', (event) => {
-    if (!controls.has(event.code) || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.code === 'Digit1' || event.code === 'Digit2') {
+      if (!event.repeat) selectHero(event.code === 'Digit1' ? 'archer' : 'mage');
+      return;
+    }
+    if (!controls.has(event.code)) return;
     event.preventDefault();
     if (event.repeat || pressed.has(event.code)) return;
     pressed.add(event.code);
@@ -80,8 +105,18 @@ function update() {
   player.release = Math.max(0, player.release - STEP);
   impact.remaining = Math.max(0, impact.remaining - STEP);
 
+  for (let i = explosions.length - 1; i >= 0; i--) {
+    explosions[i].age++;
+    if (explosions[i].age >= EXPLOSION_FRAMES * TICKS_PER_FRAME) explosions.splice(i, 1);
+  }
+
   if (wantsShot) {
-    arrows.push({ x: player.x + player.facing * 12, y: player.y - 17, facing: player.facing });
+    shots.push({
+      x: player.x + player.facing * (player.hero === 'mage' ? 16 : 12),
+      y: player.y - 17,
+      facing: player.facing,
+      hero: player.hero,
+    });
     player.release = .13;
     wantsShot = false;
   }
@@ -92,22 +127,25 @@ function update() {
   const zombieOnScreen = zombie.x >= camera && zombie.x < camera + width;
   let hit = false;
   let remaining = 0;
-  for (const arrow of arrows) {
-    const tipOffset = arrow.facing * ARROW_HALF_LENGTH;
-    const start = arrow.x + tipOffset - previousZombieX;
-    arrow.x += arrow.facing * ARROW_SPEED * STEP;
-    const end = arrow.x + tipOffset - zombie.x;
-    if (zombieOnScreen && !hit && arrow.y >= GROUND - 31 && arrow.y <= GROUND - 3 &&
+  for (const shot of shots) {
+    const tipOffset = shot.facing * (shot.hero === 'mage' ? FIREBALL_RADIUS : ARROW_HALF_LENGTH);
+    const start = shot.x + tipOffset - previousZombieX;
+    shot.x += shot.facing * SHOT_SPEED * STEP;
+    const end = shot.x + tipOffset - zombie.x;
+    if (zombieOnScreen && !hit && shot.y >= GROUND - 31 && shot.y <= GROUND - 3 &&
         Math.min(start, end) <= ZOMBIE_HALF_WIDTH &&
         Math.max(start, end) >= -ZOMBIE_HALF_WIDTH) {
       hit = true;
+      if (shot.hero === 'mage') {
+        explosions.push({ x: zombie.x, y: shot.y, age: 0 });
+      }
       continue;
     }
-    if (arrow.x >= camera - 32 && arrow.x <= camera + width + 64) {
-      arrows[remaining++] = arrow;
+    if (shot.x >= camera - 32 && shot.x <= camera + width + 64) {
+      shots[remaining++] = shot;
     }
   }
-  arrows.length = remaining;
+  shots.length = remaining;
 
   if (hit) {
     score.value = String(++kills);
@@ -135,7 +173,15 @@ function drawSprite(atlas, frame, x, feet, facing = 1) {
   context.setTransform(1, 0, 0, 1, 0, 0);
 }
 
-function draw(forest, sprites) {
+// The first cell is the flying fireball. The next five show its impact.
+function drawFire(fire, frame, x, y, facing = 1) {
+  context.setTransform(facing, 0, 0, 1, Math.round(x - camera), Math.round(y));
+  context.drawImage(fire, frame * FIRE_SIZE, 0, FIRE_SIZE, FIRE_SIZE,
+    -FIRE_SIZE / 2, -FIRE_SIZE / 2, FIRE_SIZE, FIRE_SIZE);
+  context.resetTransform();
+}
+
+function draw(forest, sprites, mage, fire) {
   drawStrip(forest, 0, GROUND, 0, .22);
   drawStrip(forest, GROUND, GROUND, 0, .46);
   drawStrip(forest, GROUND * 2, GROUND, 0, .72);
@@ -152,9 +198,17 @@ function draw(forest, sprites) {
     : player.y < GROUND ? Frame.jump
     : player.stride ? Frame.run + (Math.floor(player.stride * 8) % 2)
     : Frame.idle;
-  drawSprite(sprites, playerFrame, player.x, player.y, player.facing);
-  for (const arrow of arrows) {
-    drawSprite(sprites, Frame.arrow, arrow.x, arrow.y + 2, arrow.facing);
+  drawSprite(player.hero === 'mage' ? mage : sprites, playerFrame, player.x, player.y, player.facing);
+  for (const shot of shots) {
+    if (shot.hero === 'mage') {
+      drawFire(fire, 0, shot.x, shot.y, shot.facing);
+    } else {
+      drawSprite(sprites, Frame.arrow, shot.x, shot.y + 2, shot.facing);
+    }
+  }
+  for (const explosion of explosions) {
+    const frame = 1 + Math.floor(explosion.age / TICKS_PER_FRAME);
+    drawFire(fire, frame, explosion.x, explosion.y);
   }
 }
 
@@ -167,13 +221,15 @@ async function loadImage(path) {
 
 async function start() {
   if (!context) throw new Error('Canvas 2D is unavailable.');
-  const [forest, sprites] = await Promise.all([
+  const [forest, sprites, mage, fire] = await Promise.all([
     loadImage('assets/forest.webp'),
     loadImage('assets/sprites.png'),
+    loadImage('assets/mage.png'),
+    loadImage('assets/fire.png'),
   ]);
   context.imageSmoothingEnabled = false;
   spawnZombie();
-  bindKeyboard();
+  bindControls();
   status.hidden = true;
 
   function frame(now) {
@@ -183,7 +239,7 @@ async function start() {
       update();
       accumulator -= STEP;
     }
-    draw(forest, sprites);
+    draw(forest, sprites, mage, fire);
     requestAnimationFrame(frame);
   }
 

@@ -13,6 +13,10 @@
   <main>
     <header>
       <h1>Forest Archer</h1>
+      <div class="heroes" role="group" aria-label="Choose your hero">
+        <button data-hero="archer" aria-pressed="true" aria-keyshortcuts="1"><kbd>1</kbd> Archer</button>
+        <button data-hero="mage" aria-pressed="false" aria-keyshortcuts="2"><kbd>2</kbd> Mage</button>
+      </div>
       <p class="score">Kills <output id="kills" aria-live="off">0</output></p>
     </header>
     <div class="stage">
@@ -23,7 +27,7 @@
     <footer id="controls">
       <span><kbd>←</kbd> <kbd>→</kbd> Move</span>
       <span><kbd>↑</kbd> Jump</span>
-      <span><kbd>Space</kbd> Shoot</span>
+      <span><kbd>Space</kbd> <span id="action">Shoot</span></span>
       <span class="mode">Practice mode</span>
     </footer>
   </main>
