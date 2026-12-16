@@ -9,6 +9,11 @@ const { width, height } = canvas;
 const STEP = 1 / 60;
 const GROUND = 176;
 const RUN_SPEED = 114;
+const ACCELERATION = RUN_SPEED / .1;
+const BRAKING = RUN_SPEED / .08;
+const TURN_BRAKING = RUN_SPEED / .06;
+const LANDING_TICKS = 5;
+const GroundPose = { brake: 0, compress: 1, recover: 2 };
 const RUN_FRAMES = 8;
 const RUN_FRAME_DISTANCE = 6;
 const ZOMBIE_SPEED = 38;
@@ -23,11 +28,15 @@ const EXPLOSION_FRAMES = 5;
 const TICKS_PER_FRAME = 5;
 const Frame = { idle: 0, jump: 3, shoot: 4, shamble: 5, arrow: 7 };
 
-const player = { hero: 'archer', x: 82, y: GROUND, vy: 0, facing: 1, runDistance: null, release: 0 };
+const player = {
+  hero: 'archer', x: 82, y: GROUND, vx: 0, vy: 0, facing: 1,
+  runDistance: null, braking: false, landing: 0, release: 0,
+};
 const zombie = { x: 0, stride: 0 };
 const impact = { x: 0, frame: Frame.shamble, remaining: 0 };
 const shots = [];
 const explosions = [];
+const particles = [];
 const pressed = new Set();
 const controls = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'Space']);
 
@@ -74,6 +83,9 @@ function bindControls() {
 
 function clearInput() {
   pressed.clear();
+  player.vx = 0;
+  player.braking = false;
+  player.runDistance = null;
   wantsJump = false;
   wantsShot = false;
   lastFrame = undefined;
@@ -89,26 +101,86 @@ function shambleFrame() {
   return Frame.shamble + (Math.floor(zombie.stride * 4) % 2);
 }
 
-function update() {
+function kickUp(x, direction, pairs) {
+  for (let i = 0; i < pairs; i++) {
+    const origin = x + Math.random() * 4 - 2;
+    const speed = direction * (20 + 45 * (i + Math.random()) / pairs);
+    particles.push({
+      grass: false, x: origin, y: GROUND - 1, vx: speed * .65, vy: -10 - Math.random() * 18,
+      life: .22 + Math.random() * .14, age: 0,
+    }, {
+      grass: true, x: origin, y: GROUND - 1, vx: speed, vy: -44 - Math.random() * 45,
+      life: .4, age: 0,
+    });
+  }
+}
+
+function updateParticles() {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.age += STEP;
+    if (p.grass) p.vy += 460 * STEP;
+    p.x += p.vx * STEP;
+    p.y += p.vy * STEP;
+    if (p.age >= p.life || p.y >= GROUND) particles.splice(i, 1);
+  }
+}
+
+function movePlayer() {
+  const wasBraking = player.braking;
+  const previousDistance = player.runDistance ?? 0;
   const move = Number(pressed.has('ArrowRight')) - Number(pressed.has('ArrowLeft'));
   if (move) player.facing = move;
+  const reversing = move * player.vx < 0;
+  const rate = reversing ? TURN_BRAKING : move ? ACCELERATION : BRAKING;
+  const target = reversing ? 0 : move * RUN_SPEED;
+  const change = rate * STEP;
+  player.vx += Math.max(-change, Math.min(change, target - player.vx));
   const previousX = player.x;
-  player.x = Math.max(19, player.x + move * RUN_SPEED * STEP);
+  player.x = Math.max(19, player.x + player.vx * STEP);
+  if (player.x === 19 && player.vx < 0) player.vx = 0;
+  player.braking = player.vx !== 0 && (!move || reversing);
 
-  if (wantsJump && player.y === GROUND) player.vy = -215;
+  if (player.landing) player.landing--;
+  if (wantsJump && player.y === GROUND) {
+    player.vy = -215;
+    player.landing = 0;
+  }
   wantsJump = false;
   if (player.y < GROUND || player.vy < 0) {
     player.vy += 550 * STEP;
     player.y = Math.min(GROUND, player.y + player.vy * STEP);
-    if (player.y === GROUND) player.vy = 0;
+    if (player.y === GROUND) {
+      player.vy = 0;
+      player.landing = LANDING_TICKS;
+    }
   }
 
   const distance = Math.abs(player.x - previousX);
-  player.runDistance = distance && player.y === GROUND
-    ? ((player.runDistance ?? 0) + distance) % (RUN_FRAMES * RUN_FRAME_DISTANCE)
+  player.runDistance = distance && player.y === GROUND && !player.braking && !player.landing
+    ? (previousDistance + distance) % (RUN_FRAMES * RUN_FRAME_DISTANCE)
     : null;
 
+  // The rear boot pushes off on frames 2 and 6 of the eight-frame loop.
+  const halfStride = RUN_FRAME_DISTANCE * RUN_FRAMES / 2;
+  if (player.landing === LANDING_TICKS) {
+    kickUp(player.x - 6, -1, 5);
+    kickUp(player.x + 6, 1, 5);
+  } else if (player.y === GROUND && player.braking && !wasBraking) {
+    const skid = Math.sign(player.vx);
+    kickUp(player.x + 10 * skid, skid, 6);
+  } else if (player.runDistance !== null &&
+      previousDistance % halfStride < 2 * RUN_FRAME_DISTANCE &&
+      player.runDistance % halfStride >= 2 * RUN_FRAME_DISTANCE) {
+    kickUp(player.x - 5 * player.facing, -player.facing, 2);
+  }
+
   camera = Math.max(0, player.x - 132);
+}
+
+function update() {
+  updateParticles();
+  movePlayer();
   player.release = Math.max(0, player.release - STEP);
   impact.remaining = Math.max(0, impact.remaining - STEP);
 
@@ -188,7 +260,30 @@ function drawFire(fire, frame, x, y, facing = 1) {
   context.resetTransform();
 }
 
-function draw(forest, sprites, mage, fire, running) {
+function drawParticles() {
+  for (const p of particles) {
+    const x = Math.round(p.x - camera);
+    const y = Math.round(p.y);
+    const progress = p.age / p.life;
+    if (p.grass) {
+      const tilt = Math.sign(p.vx) * (p.vy < 0 ? 1 : -1);
+      context.fillStyle = '#73953d';
+      context.fillRect(x, y, 1, 2);
+      context.fillStyle = '#c3dc62';
+      context.fillRect(x + tilt, y - 1, 1, 2);
+    } else {
+      const radius = progress < .15 || progress > .65 ? 1 : 2;
+      context.globalAlpha = .8 * (1 - progress);
+      context.fillStyle = '#ba9064';
+      context.fillRect(x - radius, y - radius + 1, 2 * radius + 1, 2 * radius - 1);
+      context.fillStyle = '#f5d69c';
+      context.fillRect(x - radius + 1, y - radius, 2 * radius - 1, radius);
+      context.globalAlpha = 1;
+    }
+  }
+}
+
+function draw(forest, sprites, mage, fire, running, groundPoses) {
   drawStrip(forest, 0, GROUND, 0, .22);
   drawStrip(forest, GROUND, GROUND, 0, .46);
   drawStrip(forest, GROUND * 2, GROUND, 0, .72);
@@ -202,13 +297,22 @@ function draw(forest, sprites, mage, fire, running) {
   }
   drawSprite(sprites, shambleFrame(), zombie.x, GROUND);
   const isMage = player.hero === 'mage';
-  if (player.runDistance !== null && !player.release) {
-    const frame = Math.floor(player.runDistance / RUN_FRAME_DISTANCE);
-    drawSprite(running, frame, player.x, player.y, player.facing, isMage ? 1 : 0);
-  } else {
-    const frame = player.release > 0 ? Frame.shoot : player.y < GROUND ? Frame.jump : Frame.idle;
+  const row = isMage ? 1 : 0;
+  if (player.release || player.y < GROUND) {
+    const frame = player.release ? Frame.shoot : Frame.jump;
     drawSprite(isMage ? mage : sprites, frame, player.x, player.y, player.facing);
+  } else if (player.landing) {
+    const pose = player.landing > 2 ? GroundPose.compress : GroundPose.recover;
+    drawSprite(groundPoses, pose, player.x, player.y, player.facing, row);
+  } else if (player.braking) {
+    drawSprite(groundPoses, GroundPose.brake, player.x, player.y, Math.sign(player.vx), row);
+  } else if (player.runDistance !== null) {
+    const frame = Math.floor(player.runDistance / RUN_FRAME_DISTANCE);
+    drawSprite(running, frame, player.x, player.y, player.facing, row);
+  } else {
+    drawSprite(isMage ? mage : sprites, Frame.idle, player.x, player.y, player.facing);
   }
+  drawParticles();
   for (const shot of shots) {
     if (shot.hero === 'mage') {
       drawFire(fire, 0, shot.x, shot.y, shot.facing);
@@ -231,12 +335,13 @@ async function loadImage(path) {
 
 async function start() {
   if (!context) throw new Error('Canvas 2D is unavailable.');
-  const [forest, sprites, mage, fire, running] = await Promise.all([
+  const [forest, sprites, mage, fire, running, groundPoses] = await Promise.all([
     loadImage('assets/forest.webp'),
     loadImage('assets/sprites.png'),
     loadImage('assets/mage.png'),
     loadImage('assets/fire.png'),
     loadImage('assets/running.png'),
+    loadImage('assets/ground-poses.png'),
   ]);
   context.imageSmoothingEnabled = false;
   spawnZombie();
@@ -250,7 +355,7 @@ async function start() {
       update();
       accumulator -= STEP;
     }
-    draw(forest, sprites, mage, fire, running);
+    draw(forest, sprites, mage, fire, running, groundPoses);
     requestAnimationFrame(frame);
   }
 
