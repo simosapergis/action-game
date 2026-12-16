@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101523">
+  <title>Forest Archer</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Forest Archer</h1>
+      <p class="score">Kills <output id="kills" aria-live="off">0</output></p>
+    </header>
+    <div class="stage">
+      <canvas width="384" height="216" aria-label="Forest Archer practice range"
+        aria-describedby="controls">Forest Archer requires Canvas 2D.</canvas>
+      <p id="status" role="status">Loading forest…</p>
+    </div>
+    <footer id="controls">
+      <span><kbd>←</kbd> <kbd>→</kbd> Move</span>
+      <span><kbd>↑</kbd> Jump</span>
+      <span><kbd>Space</kbd> Shoot</span>
+      <span class="mode">Practice mode</span>
+    </footer>
+  </main>
+</body>
+</html>
