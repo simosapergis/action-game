@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#101523">
   <title>Forest Archer</title>
   <link rel="icon" href="data:,">
@@ -12,6 +12,10 @@
   <script src="game.js" defer></script>
 </head>
 <body>
+  <section class="rotate-prompt" aria-labelledby="rotate-title">
+    <h1 id="rotate-title">Forest Archer</h1>
+    <p>Rotate your device to landscape to play.</p>
+  </section>
   <main>
     <header>
       <h1>Forest Archer</h1>
@@ -23,13 +27,32 @@
     </header>
     <div class="stage">
       <canvas width="384" height="216" aria-label="Forest Archer survival game"
-        aria-describedby="controls">Forest Archer requires Canvas 2D.</canvas>
+        aria-describedby="controls touch-hint">Forest Archer requires Canvas 2D.</canvas>
       <p id="status" role="status">Loading forest…</p>
       <section id="defeat" hidden aria-labelledby="outcome">
         <h2 id="outcome" role="status"></h2>
         <button id="continue"></button>
-        <button id="restart">Restart (R)</button>
+        <button id="restart">Restart<span class="keyboard-restart"> (R)</span></button>
       </section>
+    </div>
+    <div class="touch-controls" role="group" aria-label="Touch controls">
+      <button type="button" class="stick" aria-label="Joystick" aria-describedby="touch-hint">
+        <span class="stick-cap" aria-hidden="true"></span>
+      </button>
+      <div class="heroes" role="group" aria-label="Choose your hero">
+        <button data-hero="archer" aria-pressed="true">Archer <span class="hp"></span><span class="bar" aria-hidden="true"></span></button>
+        <button data-hero="mage" aria-pressed="false">Mage <span class="hp"></span><span class="bar" aria-hidden="true"></span></button>
+      </div>
+      <div class="touch-actions" role="group" aria-label="Attacks">
+        <button type="button" id="touch-primary">Arrow</button>
+        <button type="button" id="touch-secondary" aria-label="Cluster Shot">Skill</button>
+      </div>
+      <div class="touch-info">
+        <p id="touch-hint">Tilt up to jump.</p>
+        <p class="score">Kills <output id="touch-kills" aria-live="off">0</output></p>
+        <button type="button" id="touch-fullscreen" hidden>Fullscreen</button>
+      </div>
+      <p id="fullscreen-status" role="status" hidden></p>
     </div>
     <footer id="controls">
       <span><kbd>←</kbd> <kbd>→</kbd> Move</span>

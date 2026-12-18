@@ -1,10 +1,16 @@
 # Forest Archer
 
-A pixel-art survival game for desktop browsers.
+A pixel-art survival game with desktop keyboard controls and mobile touch controls.
 
 Run `python3 -m http.server 8000` from this directory and open [localhost:8000](http://localhost:8000).
 You can also open `index.html` directly.
 The game has no build step or runtime dependencies.
+
+Rotate a small touch screen to landscape to play.
+Tap **Fullscreen** below the canvas when your browser offers it.
+The game pauses in portrait and resumes when you rotate back.
+Tilt the stick sideways to move, up to jump, or diagonally up to do both.
+Tap a hero in the center to switch, and use the attack and skill buttons on the right.
 
 While both heroes are alive, switch between **Archer** (1) and **Mage** (2) without resetting your score.
 Use **Left** and **Right** to move, **Up** to jump, and **Space** to fire an arrow or cast a fireball in the direction you face.

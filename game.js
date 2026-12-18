@@ -101,8 +101,17 @@ let accumulator = 0;
 
 const heroButtons = document.querySelectorAll('[data-hero]');
 const action = document.querySelector('#action');
+const touchPrimary = document.querySelector('#touch-primary');
+const touchSecondary = document.querySelector('#touch-secondary');
+const touchScore = document.querySelector('#touch-kills');
+const stick = document.querySelector('.stick');
+const mobilePortrait = matchMedia('(max-width: 960px) and (pointer: coarse) and (orientation: portrait)');
+let stickPointer = null;
+let stickTilt = 0;
+let stickJumpReady = true;
 
 function updateHeroes() {
+  touchPrimary.disabled = touchSecondary.disabled = stick.disabled = fallTick !== null;
   for (const button of heroButtons) {
     const hero = button.dataset.hero;
     const hp = health[hero];
@@ -128,6 +137,8 @@ function selectHero(hero) {
   queuedAttack = null;
   action.textContent = hero === 'mage' ? 'Fireball' : 'Shoot';
   document.querySelector('#secondary').textContent = hero === 'mage' ? 'Blue Thunderclap' : 'Cluster Shot';
+  touchPrimary.textContent = hero === 'mage' ? 'Fireball' : 'Arrow';
+  touchSecondary.setAttribute('aria-label', hero === 'mage' ? 'Blue Thunderclap' : 'Cluster Shot');
   updateHeroes();
 }
 
@@ -140,7 +151,7 @@ function restart() {
   clusters.length = shots.length = deaths.length = particles.length = potions.length = 0;
   healNotice = null;
   camera = kills = idleTick = 0;
-  score.value = '0';
+  score.value = touchScore.value = '0';
   spawnPack();
   updateHeroes();
 }
@@ -152,6 +163,7 @@ function takeHit() {
     fallTick = 0;
     healNotice = null;
     pressed.clear();
+    resetStick();
     queuedAttack = null;
     wantsJump = false;
     player.attackTick = null;
@@ -188,11 +200,36 @@ function updateFall() {
 function bindControls() {
   continueButton.addEventListener('click', () => selectHero(continueButton.dataset.hero));
   restartButton.addEventListener('click', restart);
+  bindFullscreen();
   for (const button of heroButtons) {
     button.addEventListener('click', () => selectHero(button.dataset.hero));
   }
+  for (const button of [touchPrimary, touchSecondary]) {
+    const special = button === touchSecondary;
+    button.addEventListener('pointerdown', (event) => {
+      if (event.pointerType === 'touch' && event.button === 0) queueAttack(special);
+    });
+    button.addEventListener('click', (event) => {
+      if (event.detail === 0 || event.pointerType !== 'touch') queueAttack(special);
+    });
+  }
+  stick.addEventListener('pointerdown', (event) => {
+    if (stickPointer !== null || event.button !== 0 || fallTick !== null) return;
+    stickPointer = event.pointerId;
+    stick.setPointerCapture(stickPointer);
+    updateStick(event);
+  });
+  stick.addEventListener('pointermove', (event) => {
+    if (event.pointerId === stickPointer) updateStick(event);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    stick.addEventListener(type, (event) => {
+      if (event.pointerId === stickPointer) resetStick();
+    });
+  }
+  window.addEventListener('resize', resetStick);
   window.addEventListener('keydown', (event) => {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (mobilePortrait.matches || event.ctrlKey || event.metaKey || event.altKey) return;
     if (!defeat.hidden && event.code === 'KeyR' && !event.repeat) restart();
     if (event.code === 'Digit1' || event.code === 'Digit2') {
       if (!event.repeat) selectHero(event.code === 'Digit1' ? 'archer' : 'mage');
@@ -208,7 +245,28 @@ function bindControls() {
   });
   window.addEventListener('keyup', (event) => pressed.delete(event.code));
   window.addEventListener('blur', clearInput);
+  mobilePortrait.addEventListener('change', clearInput);
   document.addEventListener('visibilitychange', clearInput);
+}
+
+function bindFullscreen() {
+  const button = document.querySelector('#touch-fullscreen');
+  const message = document.querySelector('#fullscreen-status');
+  if (!document.fullscreenEnabled || !document.documentElement.requestFullscreen) return;
+  button.hidden = false;
+  document.addEventListener('fullscreenchange', () => {
+    button.textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen';
+    message.hidden = true;
+  });
+  button.addEventListener('click', async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      message.textContent = 'Fullscreen is unavailable in this browser window.';
+      message.hidden = false;
+    }
+  });
 }
 
 function queueAttack(special) {
@@ -216,8 +274,37 @@ function queueAttack(special) {
   queuedAttack = special ? (player.hero === 'mage' ? 'lightning' : 'cluster') : 'primary';
 }
 
+function updateStick(event) {
+  const bounds = stick.getBoundingClientRect();
+  const travel = bounds.width * .22;
+  const dx = (event.clientX - bounds.left - bounds.width / 2) / travel;
+  const dy = (event.clientY - bounds.top - bounds.height / 2) / travel;
+  const distance = Math.max(1, Math.hypot(dx, dy));
+  const horizontal = dx / distance;
+  const vertical = dy / distance;
+  stick.style.setProperty('--stick-x', horizontal * travel + 'px');
+  stick.style.setProperty('--stick-y', vertical * travel + 'px');
+  stickTilt = Math.sign(horizontal) * Math.max(0, (Math.abs(horizontal) - .18) / .82);
+  if (vertical > -.3) stickJumpReady = true;
+  if (vertical < -.56 && stickJumpReady) {
+    stickJumpReady = false;
+    wantsJump = true;
+  }
+}
+
+function resetStick() {
+  const pointer = stickPointer;
+  stickPointer = null;
+  if (pointer !== null && stick.hasPointerCapture(pointer)) stick.releasePointerCapture(pointer);
+  stickTilt = 0;
+  stickJumpReady = true;
+  stick.style.removeProperty('--stick-x');
+  stick.style.removeProperty('--stick-y');
+}
+
 function clearInput() {
   pressed.clear();
+  resetStick();
   player.vx = 0;
   player.braking = false;
   player.turning = false;
@@ -304,8 +391,9 @@ function updateParticles() {
 function movePlayer() {
   const wasBraking = player.braking;
   const previousDistance = player.runDistance ?? 0;
-  const move = Number(pressed.has('ArrowRight')) - Number(pressed.has('ArrowLeft'));
-  if (move) player.facing = move;
+  const keyboardMove = Number(pressed.has('ArrowRight')) - Number(pressed.has('ArrowLeft'));
+  const move = keyboardMove || stickTilt;
+  if (move) player.facing = Math.sign(move);
   player.turning = move * player.vx < 0;
   const rate = player.turning ? TURN_BRAKING : move ? ACCELERATION : BRAKING;
   const target = player.turning ? 0 : move * RUN_SPEED;
@@ -451,7 +539,7 @@ function update() {
 function defeatZombie(zombie, row, facing, y, age = 0) {
   zombie.hp = 0;
   deaths.push({ x: zombie.x, y, facing, age, row });
-  score.value = String(++kills);
+  score.value = touchScore.value = String(++kills);
   if (Math.random() < POTION_CHANCE) potions.push({ x: zombie.x, age: 0 });
 }
 
@@ -800,6 +888,10 @@ async function start() {
   status.hidden = true;
 
   function frame(now) {
+    if (mobilePortrait.matches) {
+      requestAnimationFrame(frame);
+      return;
+    }
     accumulator += Math.min((now - (lastFrame ?? now)) / 1000, STEP * 4);
     lastFrame = now;
     while (accumulator >= STEP) {
