@@ -7,6 +7,8 @@
   <title>Forest Archer</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
+  <script src="lightning/spell.js" defer></script>
+  <script src="explosive-arrow/cluster.js" defer></script>
   <script src="game.js" defer></script>
 </head>
 <body>
@@ -14,21 +16,27 @@
     <header>
       <h1>Forest Archer</h1>
       <div class="heroes" role="group" aria-label="Choose your hero">
-        <button data-hero="archer" aria-pressed="true" aria-keyshortcuts="1"><kbd>1</kbd> Archer</button>
-        <button data-hero="mage" aria-pressed="false" aria-keyshortcuts="2"><kbd>2</kbd> Mage</button>
+        <button data-hero="archer" aria-pressed="true" aria-keyshortcuts="1"><kbd>1</kbd> Archer <span class="hp"></span><span class="bar" aria-hidden="true"></span></button>
+        <button data-hero="mage" aria-pressed="false" aria-keyshortcuts="2"><kbd>2</kbd> Mage <span class="hp"></span><span class="bar" aria-hidden="true"></span></button>
       </div>
       <p class="score">Kills <output id="kills" aria-live="off">0</output></p>
     </header>
     <div class="stage">
-      <canvas width="384" height="216" aria-label="Forest Archer practice range"
+      <canvas width="384" height="216" aria-label="Forest Archer survival game"
         aria-describedby="controls">Forest Archer requires Canvas 2D.</canvas>
       <p id="status" role="status">Loading forest…</p>
+      <section id="defeat" hidden aria-labelledby="outcome">
+        <h2 id="outcome" role="status"></h2>
+        <button id="continue"></button>
+        <button id="restart">Restart (R)</button>
+      </section>
     </div>
     <footer id="controls">
       <span><kbd>←</kbd> <kbd>→</kbd> Move</span>
       <span><kbd>↑</kbd> Jump</span>
       <span><kbd>Space</kbd> <span id="action">Shoot</span></span>
-      <span class="mode">Practice mode</span>
+      <span><kbd>F</kbd> <span id="secondary">Cluster Shot</span></span>
+      <span class="mode">Survival mode</span>
     </footer>
   </main>
 </body>

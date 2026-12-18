@@ -105,7 +105,7 @@ header { align-items: center; }
   cursor: pointer;
 }
 
-.heroes button:hover { background: #27324a; }
+.heroes button:enabled:hover { background: #27324a; }
 .heroes button[aria-pressed="true"] {
   border-color: #ffd184;
   color: #ffd184;
@@ -114,7 +114,87 @@ header { align-items: center; }
 
 .heroes kbd { font-size: .8rem; }
 
-@media (max-width: 600px) {
+@media (max-width: 730px) {
   .heroes { order: 1; width: 100%; }
   .heroes button { flex: 1; justify-content: center; }
+}
+
+.heroes button {
+  position: relative;
+  padding-bottom: 14px;
+  min-width: 0;
+}
+
+.hp {
+  color: #e8ebf3;
+  font: 600 .77rem ui-monospace, monospace;
+  min-width: 6ch;
+  text-align: right;
+}
+
+.bar {
+  position: absolute;
+  bottom: 5px;
+  left: 10px;
+  right: 10px;
+  height: 5px;
+  background: #414558;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.bar::before {
+  content: "";
+  display: block;
+  width: var(--health);
+  height: 100%;
+  background: #78d6a0;
+  transition: width .15s;
+}
+
+.low .bar::before { background: #ff836e; }
+.low .hp { color: #ffab99; }
+.heroes button:disabled { opacity: .65; cursor: default; }
+
+#defeat {
+  position: absolute;
+  top: 8%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 94%;
+  text-align: center;
+  background: #101523ee;
+  border: 1px solid #49546c;
+  box-shadow: 0 6px 24px #080c1877;
+  padding: clamp(8px, 2vw, 20px);
+  box-sizing: border-box;
+  border-radius: 8px;
+}
+
+#outcome {
+  margin: 0 0 10px;
+  font: 600 clamp(1.1rem, 3vw, 1.65rem) Georgia, serif;
+}
+
+#defeat button {
+  font: 600 .82rem system-ui, sans-serif;
+  color: #e8ebf3;
+  background: #242d42;
+  border: 1px solid #49546c;
+  padding: 7px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+#defeat #continue, #continue[hidden] + #restart {
+  background: #ffd184;
+  color: #101523;
+}
+
+#defeat button:hover { filter: brightness(1.15); }
+
+@media (max-width: 380px) {
+  .heroes button { gap: 4px; padding-inline: 3px; }
+  .heroes kbd { display: none; }
 }
