@@ -7,7 +7,9 @@ You can also open `index.html` directly.
 The game has no build step or runtime dependencies.
 
 Rotate a small touch screen to landscape to play.
-Tap **Fullscreen** below the canvas when your browser offers it.
+The game fills the landscape viewport above the controls.
+When your browser supports fullscreen, the game enters it on rotation if a recent tap allows it, or on your first tap in landscape.
+Use **Exit fullscreen** below the canvas to return to the browser view.
 The game pauses in portrait and resumes when you rotate back.
 Tilt the stick sideways to move, up to jump, or diagonally up to do both.
 Tap a hero in the center to switch, and use the attack and skill buttons on the right.

@@ -8,7 +8,8 @@ const defeat = document.querySelector('#defeat');
 const outcome = document.querySelector('#outcome');
 const continueButton = document.querySelector('#continue');
 const restartButton = document.querySelector('#restart');
-const { width, height } = canvas;
+const { width: desktopWidth, height } = canvas;
+let width = desktopWidth;
 
 const STEP = 1 / 60;
 const GROUND = 176;
@@ -106,6 +107,7 @@ const touchSecondary = document.querySelector('#touch-secondary');
 const touchScore = document.querySelector('#touch-kills');
 const stick = document.querySelector('.stick');
 const mobilePortrait = matchMedia('(max-width: 960px) and (pointer: coarse) and (orientation: portrait)');
+const mobileLandscape = matchMedia('(max-width: 960px) and (pointer: coarse) and (orientation: landscape)');
 let stickPointer = null;
 let stickTilt = 0;
 let stickJumpReady = true;
@@ -254,6 +256,35 @@ function bindFullscreen() {
   const message = document.querySelector('#fullscreen-status');
   if (!document.fullscreenEnabled || !document.documentElement.requestFullscreen) return;
   button.hidden = false;
+  let autoEnter = false;
+
+  function enterFullscreen() {
+    autoEnter = false;
+    return document.documentElement.requestFullscreen();
+  }
+
+  function tryAutomaticFullscreen() {
+    if (!autoEnter || !mobileLandscape.matches || document.fullscreenElement ||
+        !navigator.userActivation?.isActive) return;
+    enterFullscreen().catch(() => {
+      // The manual button remains available if the browser blocks this attempt.
+    });
+  }
+
+  function armFullscreen() {
+    autoEnter = mobileLandscape.matches && !document.fullscreenElement;
+    tryAutomaticFullscreen();
+  }
+
+  mobileLandscape.addEventListener('change', armFullscreen);
+  armFullscreen();
+  // Touch input activates fullscreen on release, including a joystick drag.
+  document.addEventListener('pointerup', (event) => {
+    if (event.target !== button) tryAutomaticFullscreen();
+  });
+  document.addEventListener('click', (event) => {
+    if (event.target !== button) tryAutomaticFullscreen();
+  });
   document.addEventListener('fullscreenchange', () => {
     button.textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen';
     message.hidden = true;
@@ -261,12 +292,29 @@ function bindFullscreen() {
   button.addEventListener('click', async () => {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
-      else await document.documentElement.requestFullscreen();
+      else await enterFullscreen();
     } catch {
       message.textContent = 'Fullscreen is unavailable in this browser window.';
       message.hidden = false;
     }
   });
+}
+
+function bindCanvasSize() {
+  const stage = canvas.parentElement;
+  function resizeCanvas() {
+    const bounds = stage.getBoundingClientRect();
+    const nextWidth = mobileLandscape.matches && bounds.height > 0
+      ? Math.max(1, Math.round(height * bounds.width / bounds.height))
+      : desktopWidth;
+    if (width === nextWidth) return;
+    width = canvas.width = nextWidth;
+    context.imageSmoothingEnabled = false;
+  }
+
+  new ResizeObserver(resizeCanvas).observe(stage);
+  mobileLandscape.addEventListener('change', resizeCanvas);
+  resizeCanvas();
 }
 
 function queueAttack(special) {
@@ -630,12 +678,12 @@ function updateShots() {
 }
 
 function drawStrip(atlas, row, stripHeight, y, speed) {
-  const offset = Math.floor(camera * speed) % atlas.width;
-  const first = Math.min(width, atlas.width - offset);
-  context.drawImage(atlas, offset, row, first, stripHeight, 0, y, first, stripHeight);
-  if (first < width) {
-    const rest = width - first;
-    context.drawImage(atlas, 0, row, rest, stripHeight, first, y, rest, stripHeight);
+  let offset = Math.floor(camera * speed) % atlas.width;
+  for (let x = 0; x < width;) {
+    const length = Math.min(width - x, atlas.width - offset);
+    context.drawImage(atlas, offset, row, length, stripHeight, x, y, length, stripHeight);
+    x += length;
+    offset = 0;
   }
 }
 
@@ -882,6 +930,7 @@ async function start() {
     Object.entries(paths).map(async ([name, file]) => [name, await loadImage('assets/' + file)])
   ));
   context.imageSmoothingEnabled = false;
+  bindCanvasSize();
   spawnPack();
   updateHeroes();
   bindControls();
